@@ -1,0 +1,80 @@
+// ----------------------
+// SHEET SETUP
+// ----------------------
+// Make sure your Google Sheet has:
+// Column A: Guest Name
+// Column B: Reserved Seats
+// Columns C-L: Companion names (adjust if needed)
+// Column M: Total Attendees
+// Sheet name: "GuestList"
+
+const SHEET_NAME = "Guest List";
+
+// ----------------------
+// SERVE HTML
+// ----------------------
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile("Index")
+      .setTitle("Wedding RSVP");
+}
+
+// ----------------------
+// GET ALL GUEST NAMES (for auto-suggest)
+// ----------------------
+function getGuestNames() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_NAME);
+  const values = sheet.getRange(2, 1, sheet.getLastRow()-1, 1).getValues();
+  return values.flat(); // return array of names
+}
+
+// ----------------------
+// GET RESERVED SEATS FOR A MAIN GUEST
+// ----------------------
+function getReservedSeats(name) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_NAME);
+  const data = sheet.getDataRange().getValues();
+
+  for (let i = 1; i < data.length; i++) { // skip header row
+    if (data[i][0].toLowerCase() === name.toLowerCase()) {
+      return { seats: data[i][1] };
+    }
+  }
+  return { seats: "Not found" };
+}
+
+// ----------------------
+// SAVE RSVP DATA
+// ----------------------
+function saveRSVP(data) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_NAME);
+  const lastRow = sheet.getLastRow();
+
+  // Find main guest row
+  const values = sheet.getRange(2, 1, lastRow-1, sheet.getLastColumn()).getValues();
+  let guestRow = -1;
+  for (let i = 0; i < values.length; i++) {
+    if (values[i][0].toLowerCase() === data.mainGuest.toLowerCase()) {
+      guestRow = i + 2; // +2 because index starts at 0 and row 1 is header
+      break;
+    }
+  }
+  if (guestRow === -1) throw new Error("Guest not found");
+
+  // Clear previous companion names (columns C onward)
+  const reservedSeats = sheet.getRange(guestRow, 2).getValue();
+  for (let c = 3; c < 3 + reservedSeats - 1; c++) {
+    sheet.getRange(guestRow, c).setValue("");
+  }
+
+  // Fill companion names
+  data.companions.forEach((name, i) => {
+    sheet.getRange(guestRow, 3 + i).setValue(name);
+  });
+
+  // Update total attendees in column M (13)
+  const totalAttendees = 1 + data.companions.length;
+  sheet.getRange(guestRow, 13).setValue(totalAttendees);
+}
